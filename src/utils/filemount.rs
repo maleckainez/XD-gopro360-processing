@@ -1,6 +1,25 @@
 use std::process::{Command, ExitStatus};
 use std::{env, fs, io, path::PathBuf};
 
+pub struct SmbConfig {
+    host: String,
+    share: String,
+    user: String,
+    password: String,
+    target: String,
+}
+impl SmbConfig {
+    pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self {
+            host: env::var("SMB_HOST")?,
+            share: env::var("SMB_SHARE")?,
+            user: env::var("SMB_USER")?,
+            password: env::var("SMB_PASS")?,
+            target: resolve_mountpoint()?,
+        })
+    }
+}
+
 pub fn resolve_mountpoint() -> io::Result<String> {
     if let Ok(custom) = env::var("SMB_TARGET")
         && !custom.is_empty()
@@ -40,30 +59,25 @@ pub fn resolve_mountpoint() -> io::Result<String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-pub fn mount_fileshare(
-    host: &str,
-    share: &str,
-    user: &str,
-    password: &str,
-    target: &str,
-) -> io::Result<()> {
+pub fn mount_fileshare(conf: &SmbConfig) -> io::Result<()> {
     if cfg!(target_os = "windows") {
-        mount_windows(host, share, user, password, target)
+        mount_windows(conf)
     } else if cfg!(target_os = "macos") {
-        mount_macos(host, share, user, password, target)
+        mount_macos(conf)
     } else {
-        mount_linux(host, share, user, password, target)
+        mount_linux(conf)
     }
 }
 
-fn mount_macos(
-    host: &str,
-    share: &str,
-    user: &str,
-    password: &str,
-    target: &str,
-) -> io::Result<()> {
-    let remote: &str = &format!("//{user}:{password}@{host}/{share}").to_string();
+fn mount_macos(conf: &SmbConfig) -> io::Result<()> {
+    let SmbConfig {
+        host,
+        share,
+        user,
+        password,
+        target,
+    } = conf;
+    let remote = &format!("//{user}:{password}@{host}/{share}");
     let status: ExitStatus = Command::new("mount_smbfs")
         .arg(remote)
         .arg(target)
@@ -77,13 +91,14 @@ fn mount_macos(
     }
 }
 
-fn mount_windows(
-    host: &str,
-    share: &str,
-    user: &str,
-    password: &str,
-    target: &str,
-) -> io::Result<()> {
+fn mount_windows(conf: &SmbConfig) -> io::Result<()> {
+    let SmbConfig {
+        host,
+        share,
+        user,
+        password,
+        target,
+    } = conf;
     let remote = format!(r"\\{host}\{share}");
     let user_arg = format!("/user:{user}");
     let status = Command::new("net")
@@ -104,13 +119,14 @@ fn mount_windows(
     }
     Ok(())
 }
-fn mount_linux(
-    host: &str,
-    share: &str,
-    user: &str,
-    password: &str,
-    target: &str,
-) -> io::Result<()> {
+fn mount_linux(conf: &SmbConfig) -> io::Result<()> {
+    let SmbConfig {
+        host,
+        share,
+        user,
+        password,
+        target,
+    } = conf;
     let remote = format!("//{host}/{share}");
     let arguments = format!("username={user},password={password},vers=3.0");
     let status: ExitStatus = Command::new("sudo")
