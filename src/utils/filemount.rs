@@ -1,5 +1,7 @@
 use std::process::{Command, ExitStatus};
-use std::{env, fs, io, path::PathBuf};
+use std::{env, io};
+#[cfg(unix)]
+use std::{fs, path::PathBuf};
 
 pub struct SmbConfig {
     host: String,
@@ -19,7 +21,7 @@ impl SmbConfig {
         })
     }
 }
-
+#[cfg_attr(windows, allow(clippy::unnecessary_wraps))]
 pub fn resolve_mountpoint() -> io::Result<String> {
     if let Ok(custom) = env::var("SMB_TARGET")
         && !custom.is_empty()
@@ -30,11 +32,11 @@ pub fn resolve_mountpoint() -> io::Result<String> {
     cfg_select! {
         windows => {
             let win_target = env::var("SMB_TARGET_WINDOWS").unwrap_or_default();
-            return if win_target.is_empty() {
+            if win_target.is_empty() {
                 Ok("*".to_string())
             } else {
                 Ok(win_target)
-            };
+            }
             },
         unix => {
             let sharename = "nagrania";
