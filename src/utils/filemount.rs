@@ -1,4 +1,4 @@
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 use std::{env, fs, io, path::PathBuf};
 
 pub struct SmbConfig {
@@ -60,78 +60,40 @@ pub fn resolve_mountpoint() -> io::Result<String> {
 }
 
 pub fn mount_fileshare(conf: &SmbConfig) -> io::Result<()> {
-    if cfg!(target_os = "windows") {
-        mount_windows(conf)
+    let SmbConfig {
+        host,
+        share,
+        user,
+        password,
+        target,
+    } = conf;
+
+    let status = if cfg!(target_os = "windows") {
+        let remote = format!(r"\\{host}\{share}");
+        let user_arg = format!("/user:{user}");
+        Command::new("net")
+            .args([
+                "use",
+                target,
+                &remote,
+                &user_arg,
+                password,
+                "/persistent:no",
+            ])
+            .status()?
     } else if cfg!(target_os = "macos") {
-        mount_macos(conf)
+        let remote = format!("//{user}:{password}@{host}/{share}");
+        Command::new("mount_smbfs")
+            .arg(remote)
+            .arg(target)
+            .status()?
     } else {
-        mount_linux(conf)
-    }
-}
-
-fn mount_macos(conf: &SmbConfig) -> io::Result<()> {
-    let SmbConfig {
-        host,
-        share,
-        user,
-        password,
-        target,
-    } = conf;
-    let remote = &format!("//{user}:{password}@{host}/{share}");
-    let status: ExitStatus = Command::new("mount_smbfs")
-        .arg(remote)
-        .arg(target)
-        .status()?;
-    if status.success() {
-        println!("Successfully mounted in {target}");
-        Ok(())
-    } else {
-        let err = format!("Failed mounting fileshare, Error code {:?}", status.code());
-        Err(io::Error::other(err))
-    }
-}
-
-fn mount_windows(conf: &SmbConfig) -> io::Result<()> {
-    let SmbConfig {
-        host,
-        share,
-        user,
-        password,
-        target,
-    } = conf;
-    let remote = format!(r"\\{host}\{share}");
-    let user_arg = format!("/user:{user}");
-    let status: ExitStatus = Command::new("net")
-        .args([
-            "use",
-            target,
-            &remote,
-            &user_arg,
-            password,
-            "/persistent:no",
-        ])
-        .status()?;
-    if status.success() {
-        println!("Successfully mounted in {target}");
-        Ok(())
-    } else {
-        let err = format!("Failed mounting fileshare, Error code {:?}", status.code());
-        Err(io::Error::other(err))
-    }
-}
-fn mount_linux(conf: &SmbConfig) -> io::Result<()> {
-    let SmbConfig {
-        host,
-        share,
-        user,
-        password,
-        target,
-    } = conf;
-    let remote = format!("//{host}/{share}");
-    let arguments = format!("username={user},password={password},vers=3.0");
-    let status: ExitStatus = Command::new("sudo")
-        .args(["mount", "-t", "cifs", "-o", &arguments, &remote, target])
-        .status()?;
+        let remote = format!("//{host}/{share}");
+        let arguments = format!("username={user},password={password},vers=3.0");
+        Command::new("sudo")
+            .args(["mount", "-t", "cifs", "-o", &arguments, &remote, target])
+            .status()?
+    };
     if status.success() {
         println!("Successfully mounted in {target}");
         Ok(())
