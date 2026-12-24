@@ -101,7 +101,7 @@ fn mount_windows(conf: &SmbConfig) -> io::Result<()> {
     } = conf;
     let remote = format!(r"\\{host}\{share}");
     let user_arg = format!("/user:{user}");
-    let status = Command::new("net")
+    let status: ExitStatus = Command::new("net")
         .args([
             "use",
             target,
@@ -111,13 +111,13 @@ fn mount_windows(conf: &SmbConfig) -> io::Result<()> {
             "/persistent:no",
         ])
         .status()?;
-
     if status.success() {
-        println!("Successfully mounted in {}", target);
+        println!("Successfully mounted in {target}");
+        Ok(())
     } else {
-        eprint!("Failed mounting fileshare, Error code {:?}", status.code());
+        let err = format!("Failed mounting fileshare, Error code {:?}", status.code());
+        Err(io::Error::other(err))
     }
-    Ok(())
 }
 fn mount_linux(conf: &SmbConfig) -> io::Result<()> {
     let SmbConfig {
@@ -133,9 +133,10 @@ fn mount_linux(conf: &SmbConfig) -> io::Result<()> {
         .args(["mount", "-t", "cifs", "-o", &arguments, &remote, target])
         .status()?;
     if status.success() {
-        println!("Successfully mounted in {}", target);
+        println!("Successfully mounted in {target}");
+        Ok(())
     } else {
-        eprint!("Failed mounting fileshare, Error code {:?}", status.code());
+        let err = format!("Failed mounting fileshare, Error code {:?}", status.code());
+        Err(io::Error::other(err))
     }
-    Ok(())
 }
