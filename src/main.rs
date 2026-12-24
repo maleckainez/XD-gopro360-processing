@@ -1,17 +1,18 @@
-use std::{env};
+use std::env;
 mod utils;
 
-fn main() -> Result<(), Box<(dyn std::error::Error)>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
 
-    let target = utils::resolve_mountpoint()
-        .expect("Nie udało się ustalić lub utworzyć punktu montowania");
+    let target = utils::resolve_mountpoint()?;
     println!("{}", target);
-    let host = env::var("SMB_HOST")?;
-    let share = env::var("SMB_SHARE")?;
-    let user = env::var("SMB_USER")?;
-    let password = env::var("SMB_PASS")?;
-    let result = utils::mount_fileshare(&host, &share, &user, &password, &target);
-    println!("{result:?}");
-    Ok(())
+    let (host, share, user, password) = (
+        env::var("SMB_HOST")?,
+        env::var("SMB_SHARE")?,
+        env::var("SMB_USER")?,
+        env::var("SMB_PASS")?,
+    );
+    Ok(utils::mount_fileshare(
+        &host, &share, &user, &password, &target,
+    )?)
 }
