@@ -1,0 +1,27 @@
+name: Rust CI workflow
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Check formatting
+        run: cargo fmt --check
+
+  lint:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Check for errors
+        run: cargo clippy --all-targets --all-features -- -W clippy::pedantic -D warnings
