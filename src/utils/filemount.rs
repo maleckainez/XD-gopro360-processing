@@ -1,4 +1,4 @@
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::{env, fs, io, path::PathBuf};
 
 pub struct SmbConfig {
@@ -27,8 +27,6 @@ pub fn resolve_mountpoint() -> io::Result<String> {
         return Ok(custom);
     }
 
-    let sharename = "nagrania";
-
     cfg_select! {
         windows => {
             let win_target = env::var("SMB_TARGET_WINDOWS").unwrap_or_default();
@@ -39,6 +37,7 @@ pub fn resolve_mountpoint() -> io::Result<String> {
             };
             },
         unix => {
+            let sharename = "nagrania";
             let path: PathBuf = cfg_select! {
                 target_os = "macos" => {{
                     let mac_target = env::var("SMB_TARGET_MACOS").unwrap_or_default();
@@ -73,31 +72,35 @@ pub fn mount_fileshare(conf: &SmbConfig) -> io::Result<()> {
         target,
     } = conf;
 
-    let status = if cfg!(target_os = "windows") {
-        let remote = format!(r"\\{host}\{share}");
-        let user_arg = format!("/user:{user}");
-        Command::new("net")
-            .args([
-                "use",
-                target,
-                &remote,
-                &user_arg,
-                password,
-                "/persistent:no",
-            ])
-            .status()?
-    } else if cfg!(target_os = "macos") {
-        let remote = format!("//{user}:{password}@{host}/{share}");
-        Command::new("mount_smbfs")
-            .arg(remote)
-            .arg(target)
-            .status()?
-    } else {
-        let remote = format!("//{host}/{share}");
-        let arguments = format!("username={user},password={password},vers=3.0");
-        Command::new("sudo")
-            .args(["mount", "-t", "cifs", "-o", &arguments, &remote, target])
-            .status()?
+    let status: ExitStatus = cfg_select! {
+        windows => {{
+            let remote = format!(r"\\{host}\{share}");
+            let user_arg = format!("/user:{user}");
+            Command::new("net")
+                .args([
+                    "use",
+                    target,
+                    &remote,
+                    &user_arg,
+                    password,
+                    "/persistent:no",
+                ])
+                .status()?
+            }},
+        target_os ="macos" => {{
+            let remote = format!("//{user}:{password}@{host}/{share}");
+            Command::new("mount_smbfs")
+                .arg(remote)
+                .arg(target)
+                .status()?
+            }},
+        target_os = "linux" => {{
+            let remote = format!("//{host}/{share}");
+            let arguments = format!("username={user},password={password},vers=3.0");
+            Command::new("sudo")
+                .args(["mount", "-t", "cifs", "-o", &arguments, &remote, target])
+                .status()?
+            }}
     };
     if status.success() {
         println!("Successfully mounted in {target}");
