@@ -11,14 +11,29 @@ pub struct SmbConfig {
     target: String,
 }
 impl SmbConfig {
+    pub fn new(
+        host: String,
+        share: String,
+        user: String,
+        password: String,
+        target: String,
+    ) -> Self {
+        Self {
+            host,
+            share,
+            user,
+            password,
+            target,
+        }
+    }
     pub fn from_env() -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {
-            host: env::var("SMB_HOST")?,
-            share: env::var("SMB_SHARE")?,
-            user: env::var("SMB_USER")?,
-            password: env::var("SMB_PASS")?,
-            target: resolve_mountpoint()?,
-        })
+        Ok(Self::new(
+            env::var("SMB_HOST")?,
+            env::var("SMB_SHARE")?,
+            env::var("SMB_USER")?,
+            env::var("SMB_PASS")?,
+            resolve_mountpoint()?,
+        ))
     }
 }
 #[cfg_attr(windows, allow(clippy::unnecessary_wraps))]
@@ -112,3 +127,6 @@ pub fn mount_fileshare(conf: &SmbConfig) -> io::Result<()> {
         Err(io::Error::other(err))
     }
 }
+
+#[cfg(test)]
+mod tests;
